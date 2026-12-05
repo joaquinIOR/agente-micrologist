@@ -1,0 +1,13 @@
+tests/test_agente.py::test_consulta_flota_ordena_por_urgencia PASSED     [  8%]
+tests/test_agente.py::test_escritura_valida_y_no_duplica PASSED          [ 16%]
+tests/test_agente.py::test_memoria_semantica PASSED                      [ 25%]
+tests/test_agente.py::test_grafo_replanifica_y_recuerda_el_hilo PASSED   [ 33%]
+tests/test_agente.py::test_escritura_no_autorizada_se_rechaza PASSED     [ 41%]
+tests/test_agente.py::test_historial_largo_se_recorta_y_conserva_el_turno_actual PASSED [ 50%]
+tests/test_agente.py::test_respaldo_automatico_cuando_el_principal_falla PASSED [ 58%]
+tests/test_observabilidad.py::test_enmascara_patentes_y_recorta PASSED   [ 66%]
+tests/test_observabilidad.py::test_clasifica_resultados_de_herramientas PASSED [ 75%]
+tests/test_observabilidad.py::test_traza_registra_nodos_llm_herramientas_y_turno PASSED [ 83%]
+tests/test_observabilidad.py::test_respaldo_queda_registrado PASSED      [ 91%]
+tests/test_observabilidad.py::test_comparar_mide_precision_y_recall PASSED [100%]
+============================== 12 passed in 2.60s ==============================

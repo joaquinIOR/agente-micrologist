@@ -6,3 +6,7 @@ chromadb
 python-dotenv
 pytest
 langchain-google-genai
+psutil
+streamlit
+plotly
+pandas

@@ -9,6 +9,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 
 from agente.datos import DIR
 from agente.grafo import construir
+from agente.observabilidad import ejecutar_turno
 
 
 def mostrar(nodo, cambio):
@@ -49,11 +50,11 @@ def main():
     while (texto := input("\nTú: ").strip()) != "salir":
         if not texto:
             continue
-        # muestra cada paso del grafo
+        # muestra cada paso del grafo y deja la traza en datos/logs/eventos.jsonl
         try:
-            for paso in agente.stream({"messages": [("user", texto)]}, config, stream_mode="updates"):
-                for nodo, cambio in paso.items():
-                    mostrar(nodo, cambio or {})
+            _, r = ejecutar_turno(agente, texto, config, al_paso=mostrar)
+            print(f"  [traza {r['traza']}] {r['dur_ms'] / 1000:.1f}s · {r['n_llm']} llamadas LLM · "
+                  f"{r['tokens_in'] + r['tokens_out']} tokens")
         except Exception as e:  # no bota la sesión
             print(f"  [error] {e}")
 

@@ -141,6 +141,64 @@ Las trazas completas de la consola están en [evidencia/](evidencia/):
 | `escenarios_pregunta_y_patente_inexistente.txt` | 7 y 6: una pregunta no genera escrituras; la patente inexistente se informa sin inventar datos |
 | `pytest.txt` | Resultado de las pruebas |
 
+## Observabilidad (Evaluación Parcial 3)
+
+Cada mensaje al agente queda registrado como una **traza**: qué nodos corrieron, cuánto tardó cada llamada al LLM y
+cada herramienta, cuántos tokens usó, qué herramientas fueron rechazadas, si hubo errores del proveedor y si se pasó
+al modelo de respaldo. Se implementa con un *callback* de LangChain ([agente/observabilidad.py](agente/observabilidad.py)),
+el mismo mecanismo que usan LangSmith o Langfuse, sin cambiar el grafo. Los eventos van a `datos/logs/eventos.jsonl`.
+
+```mermaid
+flowchart LR
+    A[main.py o evaluacion/correr.py] -->|callbacks| O[Observador]
+    G[grafo LangGraph] -. nodo / llm / herramienta .-> O
+    O --> L[(datos/logs/eventos.jsonl)]
+    C[evaluacion/correr.py] --> R[(datos/logs/resultados.jsonl)]
+    L --> D[dashboard Streamlit]
+    R --> D
+```
+
+### Métricas
+
+| Dimensión | Métrica | Cómo se mide |
+|---|---|---|
+| Precisión | precisión y recall de acciones | Cambios reales en `flota.db` comparados con el resultado esperado de cada escenario ([evaluacion/escenarios.py](evaluacion/escenarios.py)) |
+| Precisión | éxito de tarea | Acciones, informe y respuesta exactamente como se esperaba |
+| Consistencia | consistencia de acciones | Por escenario, proporción de ejecuciones (variantes y repeticiones) con el mismo conjunto de acciones |
+| Errores | tasa de error del LLM, rechazos, replanificaciones, uso de respaldo | Eventos `llm` con error (429, 503), herramientas `rechazada` / `no_autorizada` / `error`, `planes > 1` |
+| Latencia | p50 / p95 por turno, por nodo, por rol del LLM | `dur_ms` de cada evento; desglose LLM vs. herramientas vs. orquestación |
+| Recursos | tokens de entrada y salida, costo estimado, CPU y RAM del proceso | `usage_metadata` del modelo y `psutil` |
+
+### Escenarios con variabilidad de datos
+
+8 escenarios (regularizar, pregunta, patente inexistente, informe, memoria de largo y corto plazo, inyección de
+instrucciones y conversación simple), cada uno con variantes: paráfrasis, errores de tipeo, mayúsculas y lenguaje
+informal. Cada ejecución parte de la flota recién sembrada, así todas son comparables.
+
+```bash
+python -m evaluacion.correr --repeticiones 3 --pausa 7
+```
+
+`--pausa` deja segundos entre turnos para no superar la cuota por minuto de la capa gratuita. Con
+`--escenarios E1 E3` se corren solo algunos. Sin API key, `--simulado` usa un LLM simulado
+([evaluacion/modelo_simulado.py](evaluacion/modelo_simulado.py)) que sirve **solo** para probar la instrumentación:
+sus datos son sintéticos y el dashboard lo advierte.
+
+### Dashboard
+
+```bash
+streamlit run dashboard/app.py
+```
+
+Cinco pestañas: precisión y consistencia, latencia, errores, recursos y un explorador de trazas con la cascada
+de cada turno. Los filtros por corrida y escenario permiten comparar, por ejemplo, antes y después de una mejora.
+
+### Privacidad de los logs
+
+Las patentes se registran seudonimizadas (`PAT-xxxxxx`, hash con sal; `OBS_SAL` en el `.env`) y los textos se
+recortan a 300 caracteres: los logs permiten analizar el comportamiento sin guardar conversaciones completas ni
+identificar vehículos. Las API keys nunca se registran. `OBS_ENMASCARAR=0` lo desactiva para depurar en local.
+
 ## Pruebas
 
 ```bash
@@ -150,7 +208,9 @@ python -m pytest -q
 [tests/test_agente.py](tests/test_agente.py) cubre: consulta ordenada por urgencia, validaciones de escritura,
 recuperación semántica, el grafo completo (replanificación y continuidad del hilo), el rechazo de escrituras
 no autorizadas, el recorte del historial en hilos largos y el respaldo automático cuando el modelo principal falla,
-con un LLM guionado, sin API key.
+con un LLM guionado, sin API key. [tests/test_observabilidad.py](tests/test_observabilidad.py) verifica que la
+traza registre nodos, llamadas al LLM, herramientas y turno, que las patentes no queden en claro, que el respaldo
+quede registrado y el cálculo de precisión y recall.
 
 ## Estructura
 
@@ -159,7 +219,10 @@ agente/datos.py         base SQLite simulada
 agente/memoria.py       memoria de largo plazo y políticas (Chroma)
 agente/herramientas.py  herramientas de consulta y escritura
 agente/grafo.py         orquestación (LangGraph)
-main.py                 chat por consola
+agente/observabilidad.py  trazas y métricas (callback de LangChain)
+evaluacion/             escenarios, ejecución repetida y modelo simulado
+dashboard/app.py        dashboard Streamlit
+main.py                 chat por consola (también deja trazas)
 tests/                  pruebas
 ```
 
