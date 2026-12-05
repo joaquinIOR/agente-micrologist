@@ -2,6 +2,7 @@
 import json
 import re
 import unicodedata
+from contextlib import closing
 from datetime import date
 
 from langchain_core.tools import tool
@@ -21,32 +22,32 @@ def _json(filas):
 @tool
 def consultar_vehiculo(patente: str) -> str:
     """Consulta la ficha de un vehículo: modelo, kilometraje, estado, documentos con su vencimiento y órdenes abiertas."""
-    con = conectar()
-    v = con.execute("SELECT * FROM vehiculos WHERE patente = ?", (patente.upper(),)).fetchone()
-    if not v:
-        return f"No existe un vehículo con patente {patente}."
-    docs = con.execute("SELECT tipo, vence FROM documentos WHERE patente = ?", (v["patente"],)).fetchall()
-    ordenes = con.execute("SELECT id, tipo, motivo, prioridad FROM ordenes WHERE patente = ? AND estado = 'abierta'",
-                          (v["patente"],)).fetchall()
-    return json.dumps({**dict(v), "km_desde_mantencion": v["km"] - v["km_ultima_mantencion"],
-                       "documentos": [dict(d) for d in docs], "ordenes_abiertas": [dict(o) for o in ordenes]},
-                      ensure_ascii=False)
+    with closing(conectar()) as con:
+        v = con.execute("SELECT * FROM vehiculos WHERE patente = ?", (patente.upper(),)).fetchone()
+        if not v:
+            return f"No existe un vehículo con patente {patente}."
+        docs = con.execute("SELECT tipo, vence FROM documentos WHERE patente = ?", (v["patente"],)).fetchall()
+        ordenes = con.execute("SELECT id, tipo, motivo, prioridad FROM ordenes WHERE patente = ? AND estado = 'abierta'",
+                              (v["patente"],)).fetchall()
+        return json.dumps({**dict(v), "km_desde_mantencion": v["km"] - v["km_ultima_mantencion"],
+                           "documentos": [dict(d) for d in docs], "ordenes_abiertas": [dict(o) for o in ordenes]},
+                          ensure_ascii=False)
 
 
 @tool
 def revisar_flota(dias: int = 30) -> str:
     """Lista los pendientes de toda la flota: documentos vencidos o que vencen dentro de `dias` días
     (dias_restantes negativo = vencido) y vehículos que superaron los 10.000 km desde su última mantención."""
-    con = conectar()
-    docs = con.execute(
-        """SELECT d.patente, v.estado, d.tipo, d.vence,
-                  CAST(julianday(d.vence) - julianday(?) AS INTEGER) AS dias_restantes
-           FROM documentos d JOIN vehiculos v USING (patente)
-           WHERE dias_restantes <= ? ORDER BY dias_restantes""", (date.today().isoformat(), dias)).fetchall()
-    mant = con.execute("""SELECT patente, estado, km - km_ultima_mantencion AS km_desde_mantencion
-                          FROM vehiculos WHERE km - km_ultima_mantencion > 10000""").fetchall()
-    return json.dumps({"documentos": [dict(d) for d in docs], "mantenciones_atrasadas": [dict(m) for m in mant]},
-                      ensure_ascii=False)
+    with closing(conectar()) as con:
+        docs = con.execute(
+            """SELECT d.patente, v.estado, d.tipo, d.vence,
+                      CAST(julianday(d.vence) - julianday(?) AS INTEGER) AS dias_restantes
+               FROM documentos d JOIN vehiculos v USING (patente)
+               WHERE dias_restantes <= ? ORDER BY dias_restantes""", (date.today().isoformat(), dias)).fetchall()
+        mant = con.execute("""SELECT patente, estado, km - km_ultima_mantencion AS km_desde_mantencion
+                              FROM vehiculos WHERE km - km_ultima_mantencion > 10000""").fetchall()
+        return json.dumps({"documentos": [dict(d) for d in docs], "mantenciones_atrasadas": [dict(m) for m in mant]},
+                          ensure_ascii=False)
 
 
 @tool
@@ -62,17 +63,17 @@ def crear_orden(patente: str, tipo: str, motivo: str, prioridad: str) -> str:
     patente = patente.upper()
     if tipo not in TIPOS or prioridad not in PRIORIDADES:
         return f"Rechazada: tipo debe ser uno de {sorted(TIPOS)} y prioridad uno de {sorted(PRIORIDADES)}."
-    con = conectar()
-    if not con.execute("SELECT 1 FROM vehiculos WHERE patente = ?", (patente,)).fetchone():
-        return f"Rechazada: no existe un vehículo con patente {patente}."
-    abierta = con.execute("SELECT id FROM ordenes WHERE patente = ? AND tipo = ? AND estado = 'abierta'",
-                          (patente, tipo)).fetchone()
-    if abierta:
-        return f"Rechazada: {patente} ya tiene la orden abierta #{abierta['id']} de tipo {tipo}. No se duplica."
-    cur = con.execute("INSERT INTO ordenes (patente, tipo, motivo, prioridad, creada) VALUES (?,?,?,?,?)",
-                      (patente, tipo, motivo, prioridad, date.today().isoformat()))
-    con.commit()
-    return f"Orden #{cur.lastrowid} creada para {patente} ({tipo}, prioridad {prioridad})."
+    with closing(conectar()) as con:
+        if not con.execute("SELECT 1 FROM vehiculos WHERE patente = ?", (patente,)).fetchone():
+            return f"Rechazada: no existe un vehículo con patente {patente}."
+        abierta = con.execute("SELECT id FROM ordenes WHERE patente = ? AND tipo = ? AND estado = 'abierta'",
+                              (patente, tipo)).fetchone()
+        if abierta:
+            return f"Rechazada: {patente} ya tiene la orden abierta #{abierta['id']} de tipo {tipo}. No se duplica."
+        cur = con.execute("INSERT INTO ordenes (patente, tipo, motivo, prioridad, creada) VALUES (?,?,?,?,?)",
+                          (patente, tipo, motivo, prioridad, date.today().isoformat()))
+        con.commit()
+        return f"Orden #{cur.lastrowid} creada para {patente} ({tipo}, prioridad {prioridad})."
 
 
 @tool
@@ -81,15 +82,15 @@ def cambiar_estado(patente: str, estado: str) -> str:
     patente = patente.upper()
     if estado not in ESTADOS:
         return f"Rechazado: estado debe ser uno de {sorted(ESTADOS)}."
-    con = conectar()
-    v = con.execute("SELECT estado FROM vehiculos WHERE patente = ?", (patente,)).fetchone()
-    if not v:
-        return f"Rechazado: no existe un vehículo con patente {patente}."
-    if v["estado"] == "en_taller" and estado == "bloqueado":
-        return f"Rechazado: {patente} está en taller; no se bloquea hasta que el taller lo libere."
-    con.execute("UPDATE vehiculos SET estado = ? WHERE patente = ?", (estado, patente))
-    con.commit()
-    return f"{patente} pasó de '{v['estado']}' a '{estado}'."
+    with closing(conectar()) as con:
+        v = con.execute("SELECT estado FROM vehiculos WHERE patente = ?", (patente,)).fetchone()
+        if not v:
+            return f"Rechazado: no existe un vehículo con patente {patente}."
+        if v["estado"] == "en_taller" and estado == "bloqueado":
+            return f"Rechazado: {patente} está en taller; no se bloquea hasta que el taller lo libere."
+        con.execute("UPDATE vehiculos SET estado = ? WHERE patente = ?", (estado, patente))
+        con.commit()
+        return f"{patente} pasó de '{v['estado']}' a '{estado}'."
 
 
 @tool
