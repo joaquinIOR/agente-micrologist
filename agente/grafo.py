@@ -10,12 +10,19 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import tools_condition
 from pydantic import BaseModel, Field
 
-from . import memoria
+from . import memoria, verificacion
 from .herramientas import HERRAMIENTAS
 
 MAX_PLANES = 3  # evita un bucle infinito
 MAX_TOKENS_HISTORIAL = 6000  # historial enviado al modelo
 REVISION = "[Revisión automática]"
+
+
+def _turno_actual(mensajes):
+    """Mensajes desde el último pedido real del usuario (sin las revisiones automáticas)."""
+    inicio = max((i for i, m in enumerate(mensajes)
+                  if m.type == "human" and not str(m.content).startswith(REVISION)), default=0)
+    return mensajes[inicio:]
 
 
 def _recientes(mensajes):
@@ -175,6 +182,15 @@ def construir(llm, checkpointer=None, respaldo=None):
     def revisar(estado):
         if not estado["plan"]:
             return {"pendiente": ""}
+        # verificación en código: si el turno revisó la flota con permiso para crear órdenes, lo que la política
+        # exige y falta se calcula con SQL (el revisor LLM no lo detectaba)
+        turno = _turno_actual(estado["messages"])
+        reviso_flota = any(c["name"] == "revisar_flota" for m in turno for c in (getattr(m, "tool_calls", None) or []))
+        if reviso_flota and "crear_orden" in estado["escrituras"]:
+            faltan = [texto for herramienta, texto in verificacion.pendientes() if herramienta in estado["escrituras"]]
+            if faltan:
+                pendiente = "según la política faltan estas acciones: " + "; ".join(faltan)
+                return {"pendiente": pendiente, "messages": [HumanMessage(f"{REVISION} Falta: {pendiente}")]}
         rev = _invocar(revisor, [
             SystemMessage(f"{ROL}\nEvalúa si la última solicitud del usuario quedó resuelta. Juzga por lo que el "
                           "usuario pidió, no por si cada paso del plan se ejecutó literalmente: si la respuesta ya "

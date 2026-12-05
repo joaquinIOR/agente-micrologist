@@ -9,6 +9,7 @@ from langchain_core.tools import tool
 
 from . import memoria
 from .datos import DIR, conectar
+from .verificacion import prioridad_esperada
 
 ESTADOS = {"operativo", "bloqueado", "en_taller"}
 PRIORIDADES = {"alta", "media", "baja"}
@@ -70,6 +71,9 @@ def crear_orden(patente: str, tipo: str, motivo: str, prioridad: str) -> str:
                               (patente, tipo)).fetchone()
         if abierta:
             return f"Rechazada: {patente} ya tiene la orden abierta #{abierta['id']} de tipo {tipo}. No se duplica."
+        esperada = prioridad_esperada(con, patente, tipo)
+        if esperada and prioridad != esperada:  # la prioridad la fija la política, no el modelo
+            return f"Rechazada: según la política, la orden de {tipo} de {patente} lleva prioridad {esperada}."
         cur = con.execute("INSERT INTO ordenes (patente, tipo, motivo, prioridad, creada) VALUES (?,?,?,?,?)",
                           (patente, tipo, motivo, prioridad, date.today().isoformat()))
         con.commit()
