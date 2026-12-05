@@ -8,12 +8,14 @@ Salidas en datos/logs/: eventos.jsonl (trazas, ver agente/observabilidad.py) y r
 ejecución de escenario, con precisión, recall, éxito y la firma de acciones para medir consistencia).
 """
 import argparse
+import gc
 import json
 import os
 import shutil
 import sqlite3
 import time
 from collections import Counter
+from contextlib import closing
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -29,6 +31,7 @@ from .escenarios import ESCENARIOS
 
 def reiniciar_datos():
     """Cada ejecución parte de la misma flota: sin esto, la segunda repetición no tendría nada que regularizar."""
+    gc.collect()  # cierra conexiones que quedaron sin referencia (Windows bloquea archivos abiertos)
     (DIR / "flota.db").unlink(missing_ok=True)
     shutil.rmtree(DIR / "informes", ignore_errors=True)
     memoria._coleccion("recuerdos")  # inicializa el cliente
@@ -36,9 +39,9 @@ def reiniciar_datos():
 
 
 def foto():
-    con = conectar()
-    estados = {r["patente"]: r["estado"] for r in con.execute("SELECT patente, estado FROM vehiculos")}
-    ordenes = [(r["patente"], r["tipo"], r["prioridad"]) for r in con.execute("SELECT * FROM ordenes")]
+    with closing(conectar()) as con:  # en Windows un archivo abierto no se puede borrar
+        estados = {r["patente"]: r["estado"] for r in con.execute("SELECT patente, estado FROM vehiculos")}
+        ordenes = [(r["patente"], r["tipo"], r["prioridad"]) for r in con.execute("SELECT * FROM ordenes")]
     informes = len(list((DIR / "informes").glob("*.md"))) if (DIR / "informes").exists() else 0
     return estados, ordenes, informes
 

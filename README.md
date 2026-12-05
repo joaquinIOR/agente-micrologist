@@ -219,6 +219,7 @@ agente/datos.py         base SQLite simulada
 agente/memoria.py       memoria de largo plazo y políticas (Chroma)
 agente/herramientas.py  herramientas de consulta y escritura
 agente/grafo.py         orquestación (LangGraph)
+agente/verificacion.py  pendientes de la política calculados con SQL
 agente/observabilidad.py  trazas y métricas (callback de LangChain)
 evaluacion/             escenarios, ejecución repetida y modelo simulado
 dashboard/app.py        dashboard Streamlit
@@ -240,6 +241,11 @@ tests/                  pruebas
 - **Reglas críticas en código y no solo en el prompt:** el modelo es probabilístico. En las pruebas creó órdenes y
   bloqueó vehículos ante una pregunta y ante un pedido de informe, pese a la instrucción en contra. Lo que modifica
   la flota se valida en código, donde es determinista y verificable con pruebas.
+- **Verificación del cierre en código (EP3):** la corrida real `real-20261205-0827` mostró que el revisor LLM nunca
+  detectó acciones pendientes (0 replanificaciones en 66 turnos, E1 incompleto en 12 de 12 ejecuciones). Ahora, si el
+  turno revisó la flota con permiso para crear órdenes, [agente/verificacion.py](agente/verificacion.py) calcula con
+  SQL lo que la política exige y falta, y eso dispara la replanificación. `crear_orden` además rechaza una prioridad
+  distinta de la que fija la política.
 - **Tope de 3 planes:** acota el consumo de tokens y evita un bucle infinito entre planificar y revisar. En las
   ejecuciones nunca se necesitaron más de 2.
 - **Gemini (`gemini-2.5-flash`) como modelo principal y Groq como respaldo:** el agente partió con Groq y

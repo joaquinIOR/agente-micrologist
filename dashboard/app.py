@@ -176,7 +176,7 @@ with t_lat:
 # ---------------------------------------------------------------- errores
 with t_err:
     errores_llm = llms[llms.error.notna()].copy()
-    errores_llm["clase"] = errores_llm.error.str.extract(r"(\b4\d\d\b|\b5\d\d\b)")[0].map(
+    errores_llm["clase"] = errores_llm.error.astype(str).str.extract(r"(\b4\d\d\b|\b5\d\d\b)")[0].map(
         {"429": "LLM: límite de cuota (429)", "503": "LLM: proveedor no disponible (503)"}).fillna("LLM: otro")
     t = tools[tools.resultado != "ok"].copy()
     t["clase"] = "Herramienta: " + t.resultado
