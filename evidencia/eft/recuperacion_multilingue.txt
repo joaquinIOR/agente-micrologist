@@ -1,0 +1,25 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+C:\Users\jorel_jby4val\agente-micrologist\.venv\Lib\site-packages\huggingface_hub\file_download.py:149: UserWarning: `huggingface_hub` cache-system uses symlinks by default to efficiently store duplicated files but your machine does not support them in C:\Users\jorel_jby4val\.cache\huggingface\hub\models--sentence-transformers--paraphrase-multilingual-MiniLM-L12-v2. Caching files will still work but in a degraded version that might require more space on your disk. This warning can be disabled by setting the `HF_HUB_DISABLE_SYMLINKS_WARNING` environment variable. For more details, see https://huggingface.co/docs/huggingface_hub/how-to-cache#limitations.
+To support symlinks on Windows, you either need to activate Developer Mode or to run Python as an administrator. In order to activate developer mode, see this article: https://docs.microsoft.com/en-us/windows/apps/get-started/enable-your-device-for-development
+  warnings.warn(message)
+C:\Users\jorel_jby4val\agente-micrologist\.venv\Lib\site-packages\huggingface_hub\file_download.py:149: UserWarning: `huggingface_hub` cache-system uses symlinks by default to efficiently store duplicated files but your machine does not support them in C:\Users\jorel_jby4val\.cache\huggingface\hub. Caching files will still work but in a degraded version that might require more space on your disk. This warning can be disabled by setting the `HF_HUB_DISABLE_SYMLINKS_WARNING` environment variable. For more details, see https://huggingface.co/docs/huggingface_hub/how-to-cache#limitations.
+To support symlinks on Windows, you either need to activate Developer Mode or to run Python as an administrator. In order to activate developer mode, see this article: https://docs.microsoft.com/en-us/windows/apps/get-started/enable-your-device-for-development
+  warnings.warn(message)
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:  45%|████▌     | 90/199 [00:00<00:00, 867.43it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 1796.33it/s]
+  ~ [politicas] ¿qué hago si un camión tiene la revisión técnica vencida? → rango 2
+  ~ [politicas] el SOAP de la furgoneta vence en 10 días, ¿qué prioridad le doy? → rango 2
+  ✓ [politicas] ¿cada cuántos kilómetros toca la mantención? → rango 1
+  ✓ [politicas] ¿puedo bloquear un camión que está en reparación? → rango 1
+  ✓ [politicas] hay varias cosas pendientes, ¿por cuál parto? → rango 1
+  ✓ [politicas] permiso de circulación caducado, ¿el vehículo puede salir a ruta? → rango 1
+  ✓ [politicas] un documento vence en tres semanas → rango 1
+  ✓ [politicas] ¿le creo otra orden si ya tiene una abierta? → rango 1
+  ✓ [normativa] ¿cada cuánto hace la revisión técnica un camión de carga? → rango 1
+  ✓ [normativa] ¿cada cuánto tiempo revisa un auto particular? → rango 1
+  ✓ [normativa] ¿qué pasa si me pillan manejando sin revisión técnica? → rango 1
+  ✓ [normativa] ¿en qué mes pagan los camiones el permiso de circulación? → rango 1
+  ✓ [normativa] ¿qué necesito para sacar el permiso de circulación? → rango 1
+  ✓ [normativa] ¿qué pasa si no pago el permiso de circulación? → rango 1
+  ✓ [normativa] ¿hasta cuándo se paga el seguro obligatorio? → rango 1
+  ~ [normativa] periodicidad de inspección de vehículos pesados → rango 2
+{"modelo": "paraphrase-multilingual-MiniLM-L12-v2", "k": 3, "consultas": 16, "acierto@1": 0.812, "acierto@3": 1.0, "mrr": 0.906}
