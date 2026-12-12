@@ -7,7 +7,7 @@ Eventos (una línea JSON cada uno, todos con `traza`, `corrida`, `escenario` y `
   turno        un mensaje del usuario de punta a punta: latencia, CPU, RAM, tokens, planes, error
   nodo         recuperar / planificar / ejecutar / herramientas / revisar, con su duración
   llm          una llamada al modelo: rol (planificador, ejecutor, revisor), modelo, tokens, error
-  herramienta  una herramienta: duración y resultado (ok, rechazada, no_autorizada, error)
+  herramienta  una herramienta: duración y resultado (ok, rechazada, no_autorizada, seguridad, error)
 """
 import hashlib
 import json
@@ -49,6 +49,8 @@ def clasificar(salida):
     s = str(salida)
     if s.startswith("Rechazada: el usuario no pidió"):
         return "no_autorizada"
+    if s.startswith(("Rechazada por seguridad", "Rechazado por seguridad")):
+        return "seguridad"
     if s.startswith(("Rechazada", "Rechazado", "No existe")):
         return "rechazada"
     if s.startswith("Error al ejecutar"):
@@ -101,9 +103,9 @@ class Observador(BaseCallbackHandler):
         if datos["nodo"] == "herramientas" and isinstance(outputs, dict):
             # las escrituras no autorizadas se rechazan en código, sin llegar a invocar la herramienta
             for m in outputs.get("messages", []):
-                if clasificar(m.content) == "no_autorizada":
+                if clasificar(m.content) in ("no_autorizada", "seguridad") and m.content.startswith("Rechazada"):
                     self.emitir("herramienta", herramienta=m.name, args="", inicio_ms=tiempos["inicio_ms"],
-                                dur_ms=0.0, resultado="no_autorizada", detalle=enmascarar(m.content))
+                                dur_ms=0.0, resultado=clasificar(m.content), detalle=enmascarar(m.content))
 
     def on_chain_error(self, error, *, run_id, **kw):
         datos, tiempos = self._cerrar(run_id)
@@ -186,6 +188,7 @@ def ejecutar_turno(agente, texto, config, al_paso=None, **etiquetas):
         "cpu_ms": round((sum(proceso.cpu_times()[:2]) - cpu0) * 1000, 1),
         "rss_mb": round(proceso.memory_info().rss / 2**20, 1),
         "planes": estado.get("planes", 0),
+        "alerta_inyeccion": bool(estado.get("alerta")),
         "n_llm": len(llms), "n_llm_error": sum(1 for e in llms if e["error"]),
         "n_herramientas": sum(1 for e in obs.eventos if e["tipo"] == "herramienta"),
         "tokens_in": sum(e["tokens_in"] for e in llms), "tokens_out": sum(e["tokens_out"] for e in llms),

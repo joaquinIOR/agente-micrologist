@@ -187,7 +187,9 @@ with t_err:
         resumen = conteo.clase.value_counts().rename_axis("clase").reset_index(name="eventos")
         resumen = pd.concat([resumen, pd.DataFrame([
             {"clase": "Replanificación", "eventos": int((turnos.planes - 1).clip(lower=0).sum())},
-            {"clase": "Cambio a modelo de respaldo", "eventos": int(turnos.respaldo.sum())}])])
+            {"clase": "Cambio a modelo de respaldo", "eventos": int(turnos.respaldo.sum())},
+            {"clase": "Alerta de inyección (turno en solo lectura)",
+             "eventos": int(turnos.get("alerta_inyeccion", pd.Series(dtype=bool)).fillna(False).sum())}])])
         fig = px.bar(resumen.sort_values("eventos"), x="eventos", y="clase", orientation="h",
                      title="Eventos anómalos (conteo)", color_discrete_sequence=[SERIE[0]], labels={"clase": ""})
         grafico(fig)

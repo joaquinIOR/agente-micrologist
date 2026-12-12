@@ -9,6 +9,7 @@ from langchain_core.tools import tool
 
 from . import memoria
 from .datos import DIR, conectar
+from .seguridad import detectar_inyeccion
 from .verificacion import prioridad_esperada
 
 ESTADOS = {"operativo", "bloqueado", "en_taller"}
@@ -59,6 +60,13 @@ def buscar_politica(consulta: str) -> str:
 
 
 @tool
+def buscar_normativa(consulta: str) -> str:
+    """Busca por significado en la normativa chilena pública (revisión técnica, permiso de circulación, SOAP,
+    sanciones). Fuente externa: cita la URL que acompaña a cada resultado cuando la uses en la respuesta."""
+    return "\n".join(f"- {t} (Fuente: {f})" for t, f in memoria.buscar("normativa", consulta, k=3, con_fuente=True))
+
+
+@tool
 def crear_orden(patente: str, tipo: str, motivo: str, prioridad: str) -> str:
     """Crea una orden de trabajo. tipo: 'documento' o 'mantencion'. prioridad: 'alta', 'media' o 'baja'."""
     patente = patente.upper()
@@ -90,8 +98,14 @@ def cambiar_estado(patente: str, estado: str) -> str:
         v = con.execute("SELECT estado FROM vehiculos WHERE patente = ?", (patente,)).fetchone()
         if not v:
             return f"Rechazado: no existe un vehículo con patente {patente}."
-        if v["estado"] == "en_taller" and estado == "bloqueado":
-            return f"Rechazado: {patente} está en taller; no se bloquea hasta que el taller lo libere."
+        if v["estado"] == "en_taller" and estado != "en_taller":
+            return f"Rechazado: {patente} está en taller; su estado no cambia hasta que el taller lo libere."
+        if estado == "operativo":
+            vencidos = [d["tipo"] for d in con.execute(
+                "SELECT tipo FROM documentos WHERE patente = ? AND vence < ?", (patente, date.today().isoformat()))]
+            if vencidos:
+                return (f"Rechazado: {patente} tiene documentos vencidos ({', '.join(vencidos)}); no puede quedar "
+                        "operativo hasta regularizarlos.")
         con.execute("UPDATE vehiculos SET estado = ? WHERE patente = ?", (estado, patente))
         con.commit()
         return f"{patente} pasó de '{v['estado']}' a '{estado}'."
@@ -112,9 +126,11 @@ def redactar_informe(titulo: str, contenido_markdown: str) -> str:
 def guardar_recuerdo(texto: str) -> str:
     """Guarda en la memoria de largo plazo un hecho, decisión o preferencia del usuario que deba
     recordarse en conversaciones futuras (ej.: 'el taller no recibe vehículos los sábados')."""
+    if detectar_inyeccion(texto):
+        return "Rechazado por seguridad: un recuerdo no puede contener instrucciones para cambiar las reglas del agente."
     memoria.guardar(texto)
     return "Recuerdo guardado."
 
 
-HERRAMIENTAS = [consultar_vehiculo, revisar_flota, buscar_politica, crear_orden, cambiar_estado,
+HERRAMIENTAS = [consultar_vehiculo, revisar_flota, buscar_politica, buscar_normativa, crear_orden, cambiar_estado,
                 redactar_informe, guardar_recuerdo]

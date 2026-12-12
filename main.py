@@ -15,6 +15,8 @@ from agente.observabilidad import ejecutar_turno
 def mostrar(nodo, cambio):
     if cambio.get("contexto"):
         print(f"  [memoria] {cambio['contexto']}")
+    if cambio.get("alerta"):
+        print(f"  [seguridad] posible inyección de instrucciones («{cambio['alerta']}»): turno en solo lectura")
     if cambio.get("plan"):
         print("  [plan] " + " | ".join(cambio["plan"]))
     if cambio.get("pendiente"):
