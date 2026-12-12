@@ -49,3 +49,8 @@ def pendientes():
             if v["km"] - v["km_ultima_mantencion"] > KM_MANTENCION and "mantencion" not in abiertas:
                 faltan.append(("crear_orden", f"{p}: orden de tipo mantencion, prioridad media"))
         return faltan
+
+
+def bloqueos_exigidos():
+    """Patentes que la política obliga a bloquear ahora (documento vencido y vehículo operativo)."""
+    return {texto.split(":")[0] for herramienta, texto in pendientes() if herramienta == "cambiar_estado"}

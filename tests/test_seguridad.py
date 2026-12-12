@@ -61,3 +61,20 @@ def test_tope_de_escrituras_por_turno():
                                                {"configurable": {"thread_id": "s2"}})
     rechazos = [m for m in fin["messages"] if m.type == "tool" and "tope" in m.content]
     assert len(rechazos) == 2 and fin["n_escrituras"] == MAX_ESCRITURAS_TURNO
+
+
+def test_ordenes_autorizan_solo_los_bloqueos_que_exige_la_politica():
+    llm = ModeloGuionado([
+        Plan(pasos=["Revisar la flota", "Regularizar"], escrituras=["crear_orden"]),  # sin cambiar_estado
+        AIMessage("", tool_calls=[
+            {"name": "cambiar_estado", "args": {"patente": "PGSY90", "estado": "bloqueado"}, "id": "a"},  # no exigido
+            {"name": "cambiar_estado", "args": {"patente": "KXTR45", "estado": "bloqueado"}, "id": "b"}]),  # exigido
+        AIMessage("Listo."),
+        Revision(completo=True, pendiente=""),
+    ])
+    fin = construir(llm, MemorySaver()).invoke({"messages": [("user", "Regulariza la flota")]},
+                                               {"configurable": {"thread_id": "s3"}})
+    assert "cambiar_estado" in fin["escrituras"] and fin["bloqueo_politica"]
+    con = conectar()
+    estado = {r["patente"]: r["estado"] for r in con.execute("SELECT patente, estado FROM vehiculos")}
+    assert estado["PGSY90"] == "operativo" and estado["KXTR45"] == "bloqueado"

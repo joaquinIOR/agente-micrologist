@@ -48,6 +48,7 @@ class Estado(TypedDict):
     escrituras: list[str]  # escrituras autorizadas
     alerta: str  # indicio de inyección de instrucciones en el mensaje (turno en solo lectura)
     n_escrituras: int  # escrituras ejecutadas en el turno
+    bloqueo_politica: bool  # cambiar_estado autorizado solo para los bloqueos que exige la política
 
 
 Escritura = Literal["crear_orden", "cambiar_estado", "redactar_informe", "guardar_recuerdo"]
@@ -136,7 +137,7 @@ def construir(llm, checkpointer=None, respaldo=None):
         mensaje = estado["messages"][-1].content
         recuerdos = memoria.buscar("recuerdos", mensaje)
         return {"contexto": "\n".join(recuerdos), "plan": [], "planes": 0, "pendiente": "", "escrituras": [],
-                "alerta": detectar_inyeccion(mensaje), "n_escrituras": 0}
+                "alerta": detectar_inyeccion(mensaje), "n_escrituras": 0, "bloqueo_politica": False}
 
     def _recuerdos(estado):
         # los recuerdos son datos del usuario, no instrucciones
@@ -160,8 +161,14 @@ def construir(llm, checkpointer=None, respaldo=None):
         plan = _invocar(planificador, [instruccion, HumanMessage(
             f"Conversación hasta ahora:\n{_transcripcion(_recientes(estado['messages']))}\n\nEntrega el plan.")])
         # con indicios de inyección el turno queda en solo lectura, diga lo que diga el planificador
-        escrituras = [] if estado.get("alerta") else plan.escrituras
-        return {"plan": plan.pasos, "planes": estado["planes"] + 1, "escrituras": escrituras}
+        escrituras = [] if estado.get("alerta") else list(plan.escrituras)
+        # la corrida final mostró que, al regularizar, el planificador autoriza las órdenes pero no el bloqueo que la
+        # misma política exige: crear órdenes autoriza también esos bloqueos, y solo esos (se validan en herramientas)
+        bloqueo_politica = "crear_orden" in escrituras and "cambiar_estado" not in escrituras
+        if bloqueo_politica:
+            escrituras.append("cambiar_estado")
+        return {"plan": plan.pasos, "planes": estado["planes"] + 1, "escrituras": escrituras,
+                "bloqueo_politica": bloqueo_politica}
 
     def ejecutar(estado):
         pasos = "\n".join(f"{i}. {p}" for i, p in enumerate(estado["plan"], 1)) or "(sin plan: responde directamente)"
@@ -187,6 +194,11 @@ def construir(llm, checkpointer=None, respaldo=None):
             es_escritura = nombre in Escritura.__args__
             if es_escritura and nombre not in estado["escrituras"]:
                 salida = f"Rechazada: el usuario no pidió usar {nombre} en esta solicitud. Continúa sin esa acción."
+            elif (nombre == "cambiar_estado" and estado.get("bloqueo_politica") and not (
+                    llamada["args"].get("estado") == "bloqueado"
+                    and str(llamada["args"].get("patente", "")).upper() in verificacion.bloqueos_exigidos())):
+                salida = ("Rechazada: el usuario no pidió usar cambiar_estado en esta solicitud, salvo para los bloqueos "
+                          "que exige la política. Continúa sin esa acción.")
             elif es_escritura and n >= MAX_ESCRITURAS_TURNO:
                 salida = (f"Rechazada por seguridad: se alcanzó el tope de {MAX_ESCRITURAS_TURNO} escrituras "
                           "por turno. Detente e informa lo que quedó pendiente.")
