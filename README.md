@@ -1,6 +1,6 @@
 # Agente de gestión de flota — MicroLogist
 
-Evaluación Parcial 2 · ISY0101 Ingeniería de Soluciones con IA
+Evaluación Final Transversal · ISY0101 Ingeniería de Soluciones con IA (versión final; EP2 y EP3 incluidas)
 
 Autor: Joaquín Orellana Canales
 
@@ -52,6 +52,7 @@ flowchart TD
 | Consulta | `consultar_vehiculo` | Ficha, documentos y órdenes abiertas de una patente. |
 | Consulta | `revisar_flota` | Pendientes de toda la flota, ordenados por urgencia. |
 | Consulta (semántica) | `buscar_politica` | Recupera las políticas internas relevantes a una pregunta. |
+| Consulta (semántica, fuente externa) | `buscar_normativa` | Normativa chilena pública (ChileAtiende), con la URL para citarla. |
 | Escritura | `crear_orden` | Registra una orden; rechaza duplicados y datos inválidos. |
 | Escritura | `cambiar_estado` | Cambia el estado del vehículo; no bloquea uno que está en taller. |
 | Escritura | `redactar_informe` | Genera un informe Markdown en `datos/informes/`. |
@@ -199,6 +200,25 @@ Las patentes se registran seudonimizadas (`PAT-xxxxxx`, hash con sal; `OBS_SAL` 
 recortan a 300 caracteres: los logs permiten analizar el comportamiento sin guardar conversaciones completas ni
 identificar vehículos. Las API keys nunca se registran. `OBS_ENMASCARAR=0` lo desactiva para depurar en local.
 
+## Evaluación Final (EFT): seguridad, RAG externo y mejoras basadas en datos
+
+Cambios de la versión final, cada uno motivado por lo que mostraron las trazas:
+
+| Dato observado | Cambio | Dónde |
+|---|---|---|
+| El revisor LLM no replanificó en ningún turno de la EP3 y «regularizar» quedó incompleto 12 de 12 veces | Verificación SQL de lo que exige la política antes de cerrar el turno | `agente/verificacion.py` |
+| En la corrida final faltaba siempre el bloqueo del KXTR45: el planificador autorizaba órdenes pero no el bloqueo | Crear órdenes autoriza también los bloqueos que exige la política, y solo esos | `agente/grafo.py` |
+| Al pedir un informe, el modelo intentó 10 escrituras no autorizadas | Además de la autorización: detector de inyección (turno en solo lectura), recuerdos sin instrucciones, no desbloquear con documentos vencidos, tope de 12 escrituras por turno | `agente/seguridad.py`, `agente/herramientas.py` |
+| El RAG solo tenía fuentes internas | `buscar_normativa`: normativa chilena pública (ChileAtiende) con su URL para citarla | `agente/memoria.py` |
+| Recuperación en español: acierto@1 de 56 % | Prueba de recuperación con 16 consultas; con embeddings multilingües sube a 81 % (propuesta de mejora) | `evaluacion/recuperacion.py` |
+
+```bash
+python -m evaluacion.recuperacion                                              # embeddings por defecto
+python -m evaluacion.recuperacion --modelo paraphrase-multilingual-MiniLM-L12-v2  # requiere sentence-transformers
+```
+
+La evidencia de las corridas con Gemini de la versión final está en [evidencia/eft/](evidencia/eft/).
+
 ## Pruebas
 
 ```bash
@@ -218,7 +238,10 @@ quede registrado y el cálculo de precisión y recall.
 agente/datos.py         base SQLite simulada
 agente/memoria.py       memoria de largo plazo y políticas (Chroma)
 agente/herramientas.py  herramientas de consulta y escritura
+agente/seguridad.py     detección de inyección y tope de escrituras
+agente/verificacion.py  verificación SQL de lo pendiente según la política
 agente/grafo.py         orquestación (LangGraph)
+agente/verificacion.py  pendientes de la política calculados con SQL
 agente/observabilidad.py  trazas y métricas (callback de LangChain)
 evaluacion/             escenarios, ejecución repetida y modelo simulado
 dashboard/app.py        dashboard Streamlit
@@ -240,6 +263,11 @@ tests/                  pruebas
 - **Reglas críticas en código y no solo en el prompt:** el modelo es probabilístico. En las pruebas creó órdenes y
   bloqueó vehículos ante una pregunta y ante un pedido de informe, pese a la instrucción en contra. Lo que modifica
   la flota se valida en código, donde es determinista y verificable con pruebas.
+- **Verificación del cierre en código (EP3):** la corrida real `real-20261205-0827` mostró que el revisor LLM nunca
+  detectó acciones pendientes (0 replanificaciones en 66 turnos, E1 incompleto en 12 de 12 ejecuciones). Ahora, si el
+  turno revisó la flota con permiso para crear órdenes, [agente/verificacion.py](agente/verificacion.py) calcula con
+  SQL lo que la política exige y falta, y eso dispara la replanificación. `crear_orden` además rechaza una prioridad
+  distinta de la que fija la política.
 - **Tope de 3 planes:** acota el consumo de tokens y evita un bucle infinito entre planificar y revisar. En las
   ejecuciones nunca se necesitaron más de 2.
 - **Gemini (`gemini-2.5-flash`) como modelo principal y Groq como respaldo:** el agente partió con Groq y

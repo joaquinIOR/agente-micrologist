@@ -176,7 +176,7 @@ with t_lat:
 # ---------------------------------------------------------------- errores
 with t_err:
     errores_llm = llms[llms.error.notna()].copy()
-    errores_llm["clase"] = errores_llm.error.str.extract(r"(\b4\d\d\b|\b5\d\d\b)")[0].map(
+    errores_llm["clase"] = errores_llm.error.astype(str).str.extract(r"(\b4\d\d\b|\b5\d\d\b)")[0].map(
         {"429": "LLM: límite de cuota (429)", "503": "LLM: proveedor no disponible (503)"}).fillna("LLM: otro")
     t = tools[tools.resultado != "ok"].copy()
     t["clase"] = "Herramienta: " + t.resultado
@@ -187,7 +187,9 @@ with t_err:
         resumen = conteo.clase.value_counts().rename_axis("clase").reset_index(name="eventos")
         resumen = pd.concat([resumen, pd.DataFrame([
             {"clase": "Replanificación", "eventos": int((turnos.planes - 1).clip(lower=0).sum())},
-            {"clase": "Cambio a modelo de respaldo", "eventos": int(turnos.respaldo.sum())}])])
+            {"clase": "Cambio a modelo de respaldo", "eventos": int(turnos.respaldo.sum())},
+            {"clase": "Alerta de inyección (turno en solo lectura)",
+             "eventos": int(turnos.get("alerta_inyeccion", pd.Series(dtype=bool)).fillna(False).sum())}])])
         fig = px.bar(resumen.sort_values("eventos"), x="eventos", y="clase", orientation="h",
                      title="Eventos anómalos (conteo)", color_discrete_sequence=[SERIE[0]], labels={"clase": ""})
         grafico(fig)

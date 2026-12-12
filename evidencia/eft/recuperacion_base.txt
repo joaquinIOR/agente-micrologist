@@ -1,0 +1,17 @@
+  ~ [politicas] ¿qué hago si un camión tiene la revisión técnica vencida? → rango 3
+  ✓ [politicas] el SOAP de la furgoneta vence en 10 días, ¿qué prioridad le doy? → rango 1
+  ✓ [politicas] ¿cada cuántos kilómetros toca la mantención? → rango 1
+  ✓ [politicas] ¿puedo bloquear un camión que está en reparación? → rango 1
+  ✓ [politicas] hay varias cosas pendientes, ¿por cuál parto? → rango 1
+  ✓ [politicas] permiso de circulación caducado, ¿el vehículo puede salir a ruta? → rango 1
+  ~ [politicas] un documento vence en tres semanas → rango 2
+  ✓ [politicas] ¿le creo otra orden si ya tiene una abierta? → rango 1
+  ~ [normativa] ¿cada cuánto hace la revisión técnica un camión de carga? → rango 3
+  ~ [normativa] ¿cada cuánto tiempo revisa un auto particular? → rango 2
+  ✓ [normativa] ¿qué pasa si me pillan manejando sin revisión técnica? → rango 1
+  ✓ [normativa] ¿en qué mes pagan los camiones el permiso de circulación? → rango 1
+  ~ [normativa] ¿qué necesito para sacar el permiso de circulación? → rango 3
+  ✓ [normativa] ¿qué pasa si no pago el permiso de circulación? → rango 1
+  ✗ [normativa] ¿hasta cuándo se paga el seguro obligatorio? → rango -
+  ~ [normativa] periodicidad de inspección de vehículos pesados → rango 2
+{"modelo": "all-MiniLM-L6-v2 (por defecto)", "k": 3, "consultas": 16, "acierto@1": 0.562, "acierto@3": 0.938, "mrr": 0.719}
